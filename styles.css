@@ -1,0 +1,217 @@
+:root {
+  --bg: #0f1115;
+  --panel: #161a22;
+  --panel-2: #1b2030;
+  --text: #e8ecf2;
+  --muted: #a9b4c0;
+  --brand: #1e90ff;
+  --brand-2: #3aa0ff;
+  --success: #10b981;
+  --danger: #ef4444;
+  --border: #232a3a;
+  --shadow: 0 6px 20px rgba(0,0,0,.35);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 100vh;
+}
+
+.sidebar {
+  background: linear-gradient(180deg, #0e131b 0%, #0e131b 60%, #0d1118 100%);
+  border-right: 1px solid var(--border);
+  padding: 20px 16px;
+}
+.sidebar__brand {
+  font-weight: 700;
+  letter-spacing: .3px;
+  color: var(--muted);
+  margin-bottom: 18px;
+}
+.sidebar__nav { display: flex; flex-direction: column; gap: 8px; }
+.nav__item {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.nav__item:hover { background: #0f1420; color: var(--text); }
+.nav__item.is-active { background: #101826; color: var(--text); }
+
+.content { padding: 24px 28px; }
+
+.hero {
+  background: linear-gradient(90deg, #0d1726 0%, #0f1930 60%, #0b1526 100%);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+}
+.hero h1 { margin: 0 0 6px; font-size: 22px; }
+.hero p { margin: 0; color: var(--muted); }
+
+.status {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #111827;
+  color: var(--muted);
+}
+.status.ok { background: #0f1f17; color: #93e6b8; border-color: #134e4a; }
+.status.warn { background: #221614; color: #fca5a5; border-color: #5b1d17; }
+.status .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+
+.toolbar {
+  margin-top: 18px;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.search {
+  flex: 1;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--muted);
+}
+.search input {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--text);
+}
+
+.toolbar__filters { display: flex; gap: 10px; }
+.pill {
+  background: var(--panel);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 8px 12px;
+}
+
+.sales-list { margin-top: 22px; display: grid; gap: 16px; }
+
+.sale-card {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  align-items: stretch;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+/* Pop-in animatie met subtiele scale en fade */
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.sale-card.is-new {
+  animation: pop-in .6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sale-card.is-new { animation: none; }
+}
+.sale-card__media {
+  background: radial-gradient(100% 100% at 30% 20%, #0f1d37 0%, #0d1524 55%, #0c1220 100%);
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+  border-right: 1px solid var(--border);
+}
+.sale-card__media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,.06) 0%, rgba(255,255,255,0) 35%);
+  pointer-events: none;
+}
+.sale-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform .35s ease, filter .2s ease;
+}
+.sale-card:hover .sale-card__media img { transform: scale(1.04); }
+
+.sale-card__body { padding: 14px 14px 12px; }
+.sale-card__header { display:flex; justify-content:space-between; align-items:flex-start; gap: 12px; margin-bottom: 8px; }
+.sale-card__title { font-size: 20px; margin: 0; }
+.sale-card__meta { display:flex; align-items:center; gap: 8px; color: var(--muted); }
+.timestamp { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 14px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: #0d1524; }
+.badge {
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #0f1b2d;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.sale-card__rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
+.row { display:flex; justify-content:space-between; align-items:center; }
+.row__label { color: var(--muted); font-size: 15px; }
+.row__value { font-weight: 600; font-size: 18px; }
+.row__value.highlight { color: var(--success); }
+
+.sale-card__actions { margin-top: 12px; display:flex; gap: 8px; }
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--brand) 0%, var(--brand-2) 100%);
+  color: white;
+  text-decoration: none;
+  font-weight: 600;
+  border: 0;
+}
+.button:hover { filter: brightness(1.05); }
+.button--secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+
+@media (max-width: 860px) {
+  .app-shell { grid-template-columns: 80px 1fr; }
+  .sidebar__brand { display: none; }
+  .nav__item { text-align: center; }
+  .sale-card { grid-template-columns: 1fr; }
+  .sale-card__media { height: 260px; border-right: 0; }
+  .sale-card__rows { grid-template-columns: 1fr; }
+}
+
+

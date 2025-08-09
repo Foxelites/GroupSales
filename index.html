@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Group Sales Checker</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="sidebar__brand">Explore</div>
+        <nav class="sidebar__nav">
+          <a class="nav__item is-active" href="index.html">Sales</a>
+          <a class="nav__item" href="leaderboard.html">Leaderboard</a>
+          <a class="nav__item" href="#">Support</a>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <section class="hero">
+          <div class="hero__text">
+            <h1>Group Sales Checker</h1>
+            <p>Real-time overview of sold items in your Roblox group.</p>
+          </div>
+          <div id="status" class="status warn">Backend status: unknown</div>
+        </section>
+
+        <section class="toolbar">
+          <div class="search">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" fill="currentColor"/></svg>
+            <input type="text" placeholder="Search items..." disabled />
+          </div>
+          <div class="toolbar__filters">
+            <button class="pill" disabled>All items</button>
+            <button class="pill" disabled>Today</button>
+            <button id="btnTest" class="pill" type="button">Test sale</button>
+          </div>
+        </section>
+
+        <section class="sales-list" aria-label="Sales feed">
+          <!-- Inkomende berichten komen hierboven via JS -->
+        </section>
+      </main>
+    </div>
+
+    <script>
+      // Configurable API base for Netlify (set via ?api=URL or localStorage['API_BASE'])
+      (function configureApiBase(){
+        const qs = new URLSearchParams(location.search);
+        const fromQs = qs.get('api');
+        if (fromQs) {
+          try { localStorage.setItem('API_BASE', fromQs); } catch {}
+        }
+      })();
+      const API_BASE = (localStorage.getItem('API_BASE') || 'http://127.0.0.1:8000').replace(/\/+$/,'');
+      // Helper: relatief tijdstip ("how long ago")
+      function formatTimeAgo(dateObj){
+        const now = new Date();
+        const seconds = Math.floor((now - dateObj) / 1000);
+        if (seconds < 60) return `${seconds}s ago`;
+        const minutes = Math.floor(seconds / 60);
+        if (minutes < 60) return `${minutes}m ago`;
+        const hours = Math.floor(minutes / 60);
+        if (hours < 24) return `${hours}h ago`;
+        const days = Math.floor(hours / 24);
+        return `${days}d ago`;
+      }
+
+      // Persistence in localStorage
+      const STORAGE_KEY = 'gsc_sales_v1';
+      const STORAGE_LIMIT = 200;
+
+      function getSavedSales(){
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return [];
+          const arr = JSON.parse(raw);
+          return Array.isArray(arr) ? arr : [];
+        } catch { return []; }
+      }
+
+      function saleKey(s){
+        return s?.saleId || `${s?.itemId || '-'}-${s?.created || '-'}`;
+      }
+
+      function saveSaleToStorage(sale){
+        const list = getSavedSales();
+        const key = saleKey(sale);
+        const dedup = list.filter(x => saleKey(x) !== key);
+        dedup.unshift({
+          itemId: sale.itemId,
+          itemName: sale.itemName,
+          price: sale.price,
+          receivedAfterTax: sale.receivedAfterTax,
+          tax: sale.tax,
+          buyerName: sale.buyerName,
+          created: sale.created,
+          dailyTotalAfterTax: sale.dailyTotalAfterTax,
+          imageUrl: sale.imageUrl,
+          itemUrl: sale.itemUrl,
+          saleId: sale.saleId,
+          quantity: sale.quantity,
+        });
+        if (dedup.length > STORAGE_LIMIT) dedup.length = STORAGE_LIMIT;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(dedup)); } catch {}
+      }
+
+      function loadSavedSales(){
+        const saved = getSavedSales();
+        if (!saved.length) return;
+        // Render oldest -> newest so final order shows newest on top
+        for (let i = saved.length - 1; i >= 0; i--) {
+          addSaleCard(saved[i], { animate: false, persist: false });
+        }
+      }
+
+      // Poll backend API elke 10s voor nieuwe sales en voeg kaarten toe
+      const STAGGER_MS = 500; // 0.5s tussen nieuwe kaarten
+      let pendingSales = [];
+      let isProcessingQueue = false;
+
+      function enqueueAndProcessSales(sales){
+        if (!Array.isArray(sales) || sales.length === 0) return;
+        // Sorteer oudste -> nieuwst
+        sales.sort((a,b) => new Date(a.created || 0) - new Date(b.created || 0));
+        pendingSales.push(...sales);
+        if (!isProcessingQueue) processQueue();
+      }
+
+      function processQueue(){
+        if (pendingSales.length === 0) { isProcessingQueue = false; return; }
+        isProcessingQueue = true;
+        const next = pendingSales.shift();
+        addSaleCard(next);
+        setTimeout(processQueue, STAGGER_MS);
+      }
+
+      async function fetchNewSales() {
+        try {
+          const res = await fetch(`${API_BASE}/api/sales`);
+          const data = await res.json();
+          if (!data || !Array.isArray(data.sales)) {
+            // Toon mini melding wanneer cookie of groupId ontbreekt
+            if (data && data.error) console.warn('API error:', data.error);
+            return;
+          }
+          enqueueAndProcessSales(data.sales);
+        } catch (e) {
+          // fail silently in demo
+        }
+      }
+
+      function rbx(n){ return (n ?? 0).toLocaleString('nl-NL'); }
+
+      function addSaleCard(sale, opts = {}){
+        const list = document.querySelector('.sales-list');
+        const el = document.createElement('article');
+        el.className = 'sale-card';
+        const imgUrl = sale.imageUrl || 'https://tr.rbxcdn.com/60DAY-AvatarHeadshot-420-420-AvatarHeadshot/Png/noUnused';
+        const created = sale.created ? new Date(sale.created) : new Date();
+        const ago = formatTimeAgo(created);
+        el.innerHTML = `
+          <div class="sale-card__media">
+            <img src="${imgUrl}" alt="${sale.itemName || 'Item'} image" />
+          </div>
+          <div class="sale-card__body">
+            <header class="sale-card__header">
+              <h2 class="sale-card__title">${sale.itemName || 'Unknown Item'}</h2>
+              <div class="sale-card__meta">
+                <span class="timestamp">${ago}</span>
+              </div>
+            </header>
+            <div class="sale-card__rows">
+              <div class="row"><span class="row__label">Price</span><span class="row__value">R$ ${rbx(sale.price)}</span></div>
+              <div class="row"><span class="row__label">Daily total (after tax)</span><span class="row__value">R$ ${rbx(sale.dailyTotalAfterTax)}</span></div>
+            </div>
+          </div>`;
+
+        if (opts.animate === false) {
+          // Simple insert without FLIP animation (used for restoring saved feed)
+          list.prepend(el);
+        } else {
+          // FLIP: smooth shift existing cards and animate the new one
+          const existing = Array.from(list.children);
+          const firstTop = new Map(existing.map(node => [node, node.getBoundingClientRect().top]));
+
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(-12px)';
+          el.style.willChange = 'transform, opacity';
+          list.prepend(el);
+
+          const moved = [];
+          for (const node of existing) {
+            const lastTop = node.getBoundingClientRect().top;
+            const oldTop = firstTop.get(node) ?? lastTop;
+            const dy = oldTop - lastTop;
+            if (Math.abs(dy) > 0.5) {
+              node.style.transform = `translateY(${dy}px)`;
+              node.style.transition = 'transform .45s ease';
+              node.style.willChange = 'transform';
+              moved.push(node);
+            }
+          }
+
+          void el.offsetHeight; // force reflow
+          requestAnimationFrame(() => {
+            for (const node of moved) node.style.transform = 'translateY(0)';
+            el.style.transition = 'transform .45s ease, opacity .45s ease';
+            el.style.opacity = '1';
+            el.style.transform = 'translateY(0)';
+
+            const cleanup = () => {
+              el.style.willChange = '';
+              el.style.transition = '';
+              for (const node of moved) {
+                node.style.willChange = '';
+                node.style.transition = '';
+                node.style.transform = '';
+              }
+            };
+            el.addEventListener('transitionend', cleanup, { once: true });
+            setTimeout(cleanup, 700);
+          });
+        }
+
+        if (opts.persist !== false) {
+          saveSaleToStorage(sale);
+        }
+      }
+
+      // Restore saved feed first, then start polling
+      loadSavedSales();
+      setInterval(fetchNewSales, 10000);
+      
+      // Health check elke 10s voor zichtbare status
+      async function refreshHealth(){
+        const el = document.getElementById('status');
+        try {
+          const r = await fetch(`${API_BASE}/api/health`);
+          const j = await r.json();
+          if (j && j.status === 'ok') {
+            el.className = 'status ok';
+            el.textContent = `Backend OK • cookiePresent=${j.cookiePresent} • groups=${(j.groupIds||[]).join(',')}`;
+          } else {
+            el.className = 'status warn';
+            el.textContent = 'Backend error';
+          }
+        } catch {
+          el.className = 'status warn';
+          el.innerHTML = `Cannot connect to backend at ${API_BASE} • Ensure the server is running and reachable.`;
+        }
+      }
+      refreshHealth();
+      setInterval(refreshHealth, 10000);
+      
+      // Test-knop: laad 1 demo sale
+      document.getElementById('btnTest').addEventListener('click', async () => {
+        try {
+          const res = await fetch(`${API_BASE}/api/test-sale`);
+          const data = await res.json();
+          if (data && Array.isArray(data.sales)) {
+            for (const s of data.sales) addSaleCard(s);
+          }
+        } catch {}
+      });
+    
+    </script>
+  </body>
+  </html>
+
+
